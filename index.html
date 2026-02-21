@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>排课异常检测 - TestDaily</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+      background: #f5f7fa;
+      color: #333;
+      min-height: 100vh;
+    }
+
+    .header {
+      background: linear-gradient(135deg, #1a73e8, #0d47a1);
+      color: white;
+      padding: 20px 32px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+    .header h1 { font-size: 20px; font-weight: 600; }
+    .header .subtitle { font-size: 13px; opacity: 0.8; margin-top: 2px; }
+
+    .container { max-width: 900px; margin: 0 auto; padding: 24px 16px; }
+
+    /* 登录提示卡片 */
+    .login-card {
+      background: white;
+      border-radius: 12px;
+      padding: 32px;
+      text-align: center;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      margin-bottom: 24px;
+    }
+    .login-card .icon { font-size: 48px; margin-bottom: 16px; }
+    .login-card h2 { font-size: 18px; color: #333; margin-bottom: 8px; }
+    .login-card p { color: #666; font-size: 14px; line-height: 1.6; margin-bottom: 20px; }
+    .login-card .steps {
+      background: #f8f9ff;
+      border-radius: 8px;
+      padding: 16px;
+      text-align: left;
+      margin-bottom: 20px;
+    }
+    .login-card .steps p {
+      margin-bottom: 6px;
+      font-size: 14px;
+      color: #444;
+    }
+    .login-card .steps p:last-child { margin-bottom: 0; }
+
+    /* 控制区域 */
+    .control-card {
+      background: white;
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .control-card label { font-size: 14px; color: #555; white-space: nowrap; }
+    .control-card select {
+      padding: 8px 12px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 14px;
+      color: #333;
+      background: white;
+      cursor: pointer;
+    }
+
+    .btn {
+      padding: 10px 24px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-primary {
+      background: #1a73e8;
+      color: white;
+    }
+    .btn-primary:hover { background: #1557b0; transform: translateY(-1px); }
+    .btn-primary:disabled { background: #93b8f0; cursor: not-allowed; transform: none; }
+    .btn-secondary {
+      background: #f1f3f4;
+      color: #444;
+    }
+    .btn-secondary:hover { background: #e2e5e9; }
+
+    /* 进度条 */
+    .progress-wrap {
+      background: white;
+      border-radius: 12px;
+      padding: 20px 24px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      margin-bottom: 24px;
+      display: none;
+    }
+    .progress-label { font-size: 13px; color: #666; margin-bottom: 8px; }
+    .progress-bar-bg {
+      background: #e8f0fe;
+      border-radius: 99px;
+      height: 8px;
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      background: linear-gradient(90deg, #1a73e8, #4285f4);
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.3s ease;
+      width: 0%;
+    }
+
+    /* 统计摘要 */
+    .summary-cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 600px) { .summary-cards { grid-template-columns: 1fr; } }
+    .summary-card {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      text-align: center;
+      border-top: 4px solid #ddd;
+    }
+    .summary-card.type1 { border-top-color: #e53935; }
+    .summary-card.type2 { border-top-color: #f57c00; }
+    .summary-card.type3 { border-top-color: #7b1fa2; }
+    .summary-card .count { font-size: 32px; font-weight: 700; color: #333; }
+    .summary-card .label { font-size: 12px; color: #888; margin-top: 4px; }
+    .summary-card .type-name { font-size: 13px; color: #555; margin-top: 2px; font-weight: 500; }
+
+    /* 结果列表 */
+    .results-section { margin-bottom: 24px; }
+    .results-section h3 {
+      font-size: 16px;
+      font-weight: 600;
+      color: #333;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      color: white;
+    }
+    .badge-1 { background: #e53935; }
+    .badge-2 { background: #f57c00; }
+    .badge-3 { background: #7b1fa2; }
+
+    .result-item {
+      background: white;
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 6px rgba(0,0,0,0.06);
+      border-left: 4px solid #ddd;
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+    }
+    .result-item.type1 { border-left-color: #e53935; }
+    .result-item.type2 { border-left-color: #f57c00; }
+    .result-item.type3 { border-left-color: #7b1fa2; }
+
+    .result-date {
+      min-width: 90px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #333;
+    }
+    .result-date .weekday { font-size: 11px; color: #888; font-weight: 400; margin-top: 2px; }
+
+    .result-content { flex: 1; }
+    .result-desc { font-size: 14px; color: #444; line-height: 1.5; }
+    .result-detail {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #888;
+      line-height: 1.6;
+    }
+    .result-detail .class-item {
+      display: inline-block;
+      background: #f5f5f5;
+      border-radius: 4px;
+      padding: 2px 8px;
+      margin: 2px 4px 2px 0;
+    }
+    .result-detail .class-item.online { background: #e3f2fd; color: #1565c0; }
+    .result-detail .class-item.offline { background: #fce4ec; color: #880e4f; }
+
+    /* 空状态 */
+    .empty-state {
+      background: white;
+      border-radius: 12px;
+      padding: 48px 32px;
+      text-align: center;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    }
+    .empty-state .icon { font-size: 48px; margin-bottom: 16px; }
+    .empty-state h3 { font-size: 18px; color: #333; margin-bottom: 8px; }
+    .empty-state p { color: #888; font-size: 14px; }
+
+    /* 错误提示 */
+    .error-msg {
+      background: #fff3f3;
+      border: 1px solid #ffcdd2;
+      border-radius: 8px;
+      padding: 12px 16px;
+      color: #c62828;
+      font-size: 13px;
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    /* 说明文字 */
+    .legend {
+      background: white;
+      border-radius: 10px;
+      padding: 16px 20px;
+      box-shadow: 0 1px 6px rgba(0,0,0,0.06);
+      margin-bottom: 24px;
+      font-size: 13px;
+      color: #666;
+      line-height: 1.8;
+    }
+    .legend strong { color: #333; }
+
+    .hidden { display: none !important; }
+
+    /* 加载动画 */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,0.4);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>⚠️ 排课异常检测</h1>
+    <div class="subtitle">TestDaily 工作平台 · 未来60天异常课程扫描</div>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- 登录提示 -->
+  <div class="login-card" id="loginCard">
+    <div class="icon">🔐</div>
+    <h2>使用前请先登录 TestDaily</h2>
+    <p>本工具需要你已登录 TestDaily 工作平台，才能读取课表数据。</p>
+    <div class="steps">
+      <p>① 点击下方按钮，在新标签页登录 TestDaily</p>
+      <p>② 登录成功后，回到本页面点击"开始检测"</p>
+      <p>③ 工具会自动扫描未来60天的课程异常</p>
+    </div>
+    <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+      <a href="https://work.testdaily.cn/admin/login.html" target="_blank" class="btn btn-primary">
+        🔗 打开 TestDaily 登录
+      </a>
+      <button class="btn btn-secondary" onclick="checkLogin()">
+        ✅ 我已登录，开始检测
+      </button>
+    </div>
+  </div>
+
+  <!-- 控制区域 -->
+  <div class="control-card hidden" id="controlCard">
+    <span style="font-size:14px; color:#555;">
+      ✅ 已登录 TestDaily
+    </span>
+    <div style="margin-left:auto; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <label>检测范围：</label>
+      <select id="dayRange">
+        <option value="30">未来 30 天</option>
+        <option value="60" selected>未来 60 天</option>
+        <option value="90">未来 90 天</option>
+      </select>
+      <button class="btn btn-primary" id="scanBtn" onclick="startScan()">
+        🔍 开始检测
+      </button>
+      <button class="btn btn-secondary" onclick="logout()">退出</button>
+    </div>
+  </div>
+
+  <!-- 错误提示 -->
+  <div class="error-msg" id="errorMsg"></div>
+
+  <!-- 进度条 -->
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-label" id="progressLabel">正在加载课表数据...</div>
+    <div class="progress-bar-bg">
+      <div class="progress-bar-fill" id="progressFill"></div>
+    </div>
+  </div>
+
+  <!-- 检测说明 -->
+  <div class="legend hidden" id="legend">
+    <strong>检测规则说明：</strong><br>
+    <span style="color:#e53935;">■</span> <strong>情况1</strong>：单日授课总时长超过 9 小时<br>
+    <span style="color:#f57c00;">■</span> <strong>情况2</strong>：早上 8:00 有线上课，且上午同时有线下课，且线下课前的课间不足 1 小时<br>
+    <span style="color:#7b1fa2;">■</span> <strong>情况3</strong>：某节课的下课时间在 22:00 之后（含 22:00）
+  </div>
+
+  <!-- 统计摘要 -->
+  <div class="summary-cards hidden" id="summaryCards">
+    <div class="summary-card type1">
+      <div class="count" id="count1">0</div>
+      <div class="type-name">情况1</div>
+      <div class="label">单日超9小时</div>
+    </div>
+    <div class="summary-card type2">
+      <div class="count" id="count2">0</div>
+      <div class="type-name">情况2</div>
+      <div class="label">线上+线下课间不足1h</div>
+    </div>
+    <div class="summary-card type3">
+      <div class="count" id="count3">0</div>
+      <div class="type-name">情况3</div>
+      <div class="label">22:00后下课</div>
+    </div>
+  </div>
+
+  <!-- 结果区域 -->
+  <div id="resultsArea"></div>
+
+</div>
+
+<script>
+const API_BASE = 'https://work.testdaily.cn';
+const WEEKDAYS = ['日','一','二','三','四','五','六'];
+
+// ============================================================
+// 工具函数
+// ============================================================
+function parseDateTime(s) {
+  // "2026-03-01 08:00:00"
+  return new Date(s.replace(' ', 'T'));
+}
+
+function isOnline(c) {
+  // 线上：newCourseVenue=0 且 teachingMethod≠4（上海大课）
+  return c.newCourseVenue === 0 && c.teachingMethod !== 4;
+}
+
+function isOffline(c) {
+  // 线下：newCourseVenue>0 或 teachingMethod=4
+  return (c.newCourseVenue !== null && c.newCourseVenue > 0) || c.teachingMethod === 4;
+}
+
+function formatDate(dateStr) {
+  const d = new Date(dateStr);
+  return `${d.getMonth()+1}月${d.getDate()}日`;
+}
+
+function getWeekday(dateStr) {
+  const d = new Date(dateStr);
+  return `周${WEEKDAYS[d.getDay()]}`;
+}
+
+// ============================================================
+// 异常检测逻辑
+// ============================================================
+function analyzeDay(date, classes) {
+  const results = [];
+  const sorted = [...classes].sort((a, b) =>
+    a.classStartTime > b.classStartTime ? 1 : -1
+  );
+
+  // ---- 情况1：单日总时长 > 9h ----
+  let totalMin = 0;
+  for (const c of sorted) {
+    const s = parseDateTime(c.classStartTime);
+    const e = parseDateTime(c.classEndTime);
+    totalMin += (e - s) / 60000;
+  }
+  if (totalMin > 9 * 60) {
+    const totalH = (totalMin / 60).toFixed(1);
+    results.push({
+      type: 1,
+      date,
+      desc: `单日授课总时长 ${totalH}h，超过 9 小时`,
+      classes: sorted.map(c => ({
+        time: c.classTime,
+        name: c.className,
+        online: isOnline(c),
+        offline: isOffline(c)
+      }))
+    });
+  }
+
+  // ---- 情况2：8:00线上课 + 上午线下课 + 课间<1h ----
+  const online8am = sorted.filter(c =>
+    c.classStartTime.endsWith('08:00:00') && isOnline(c)
+  );
+  const morningOffline = sorted.filter(c => {
+    const startHH = c.classStartTime.substring(11, 16);
+    return startHH < '12:00' && isOffline(c);
+  });
+
+  if (online8am.length > 0 && morningOffline.length > 0) {
+    for (const oc of online8am) {
+      // 找紧接在线下课之前的那节课（不一定是8点课）
+      for (const ofc of morningOffline) {
+        const ofcStart = parseDateTime(ofc.classStartTime);
+        // 找线下课开始前的最近一节课
+        const prevClass = sorted.filter(c => {
+          const cEnd = parseDateTime(c.classEndTime);
+          return cEnd <= ofcStart && c !== ofc;
+        }).pop(); // 最后一个（时间最近的）
+
+        if (prevClass) {
+          const prevEnd = parseDateTime(prevClass.classEndTime);
+          const gapMin = (ofcStart - prevEnd) / 60000;
+          if (gapMin < 60) {
+            results.push({
+              type: 2,
+              date,
+              desc: `早 8:00 有线上课，上午线下课（${ofc.classTime}）前课间仅 ${Math.round(gapMin)} 分钟（不足 1 小时）`,
+              online8am: { time: oc.classTime, name: oc.className },
+              prevClass: { time: prevClass.classTime, name: prevClass.className },
+              offlineClass: { time: ofc.classTime, name: ofc.className, counselor: ofc.counselorName },
+              gapMin: Math.round(gapMin)
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // ---- 情况3：下课时间 >= 22:00 ----
+  for (const c of sorted) {
+    const endHHMM = c.classEndTime.substring(11, 16);
+    if (endHHMM >= '22:00') {
+      results.push({
+        type: 3,
+        date,
+        desc: `下课时间 ${endHHMM}（22:00 或之后）`,
+        class: { time: c.classTime, name: c.className, counselor: c.counselorName }
+      });
+    }
+  }
+
+  return results;
+}
+
+// ============================================================
+// API 调用
+// ============================================================
+async function fetchScheduleForMonth(dateStr) {
+  const url = `${API_BASE}/admin/teacher/list?date=${dateStr}`;
+  const resp = await fetch(url, { credentials: 'include' });
+  if (resp.status === 302 || resp.redirected) {
+    throw new Error('未登录，请先登录 TestDaily');
+  }
+  if (!resp.ok) throw new Error(`API 请求失败：${resp.status}`);
+  const data = await resp.json();
+  if (!data || !data.rows) throw new Error('数据格式异常，请检查登录状态');
+  return data.rows; // { "2026-03-01": [...], ... }
+}
+
+// ============================================================
+// 主流程
+// ============================================================
+async function checkLogin() {
+  showError('');
+  try {
+    const rows = await fetchScheduleForMonth(getTodayStr());
+    document.getElementById('loginCard').classList.add('hidden');
+    document.getElementById('controlCard').classList.remove('hidden');
+    startScan();
+  } catch (e) {
+    showError('未检测到登录状态，请先点击"打开 TestDaily 登录"完成登录，再回到此页面。');
+  }
+}
+
+function getTodayStr() {
+  return new Date().toISOString().split('T')[0];
+}
+
+function getDateRange(days) {
+  const dates = [];
+  const today = new Date();
+  today.setHours(0,0,0,0);
+  const end = new Date(today);
+  end.setDate(end.getDate() + days);
+
+  // 生成需要查询的月份列表
+  const months = new Set();
+  const cur = new Date(today);
+  while (cur <= end) {
+    months.add(`${cur.getFullYear()}-${String(cur.getMonth()+1).padStart(2,'0')}-01`);
+    cur.setMonth(cur.getMonth() + 1);
+  }
+  return { months: [...months], startDate: today, endDate: end };
+}
+
+async function startScan() {
+  const days = parseInt(document.getElementById('dayRange').value);
+  const btn = document.getElementById('scanBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner"></div> 检测中...';
+
+  showError('');
+  document.getElementById('resultsArea').innerHTML = '';
+  document.getElementById('summaryCards').classList.add('hidden');
+  document.getElementById('legend').classList.add('hidden');
+
+  const progressWrap = document.getElementById('progressWrap');
+  progressWrap.style.display = 'block';
+
+  try {
+    const { months, startDate, endDate } = getDateRange(days);
+    const allResults = [];
+    let allClasses = {};
+
+    for (let i = 0; i < months.length; i++) {
+      const month = months[i];
+      setProgress(
+        `正在加载 ${month.substring(0,7)} 的课表数据...`,
+        Math.round((i / months.length) * 80)
+      );
+      const rows = await fetchScheduleForMonth(month);
+      Object.assign(allClasses, rows);
+    }
+
+    setProgress('正在分析异常情况...', 85);
+
+    // 只分析在日期范围内的天
+    for (const [date, classes] of Object.entries(allClasses)) {
+      const d = new Date(date);
+      if (d >= startDate && d <= endDate && classes.length > 0) {
+        const dayResults = analyzeDay(date, classes);
+        allResults.push(...dayResults);
+      }
+    }
+
+    // 按日期排序
+    allResults.sort((a, b) => a.date > b.date ? 1 : -1);
+
+    setProgress('完成！', 100);
+    setTimeout(() => { progressWrap.style.display = 'none'; }, 500);
+
+    renderResults(allResults);
+
+  } catch (e) {
+    progressWrap.style.display = 'none';
+    showError(e.message || '检测失败，请检查登录状态后重试。');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '🔍 重新检测';
+  }
+}
+
+// ============================================================
+// 渲染结果
+// ============================================================
+function renderResults(results) {
+  const area = document.getElementById('resultsArea');
+
+  // 更新统计
+  const counts = [0, 0, 0];
+  results.forEach(r => counts[r.type - 1]++);
+  document.getElementById('count1').textContent = counts[0];
+  document.getElementById('count2').textContent = counts[1];
+  document.getElementById('count3').textContent = counts[2];
+  document.getElementById('summaryCards').classList.remove('hidden');
+  document.getElementById('legend').classList.remove('hidden');
+
+  if (results.length === 0) {
+    area.innerHTML = `
+      <div class="empty-state">
+        <div class="icon">✅</div>
+        <h3>未发现异常排课</h3>
+        <p>在检测范围内，所有课程均符合规范。</p>
+      </div>`;
+    return;
+  }
+
+  // 按类型分组渲染
+  for (let type = 1; type <= 3; type++) {
+    const typeResults = results.filter(r => r.type === type);
+    if (typeResults.length === 0) continue;
+
+    const typeNames = ['', '单日超9小时', '线上+线下课间不足1h', '22:00后下课'];
+    const typeColors = ['', '#e53935', '#f57c00', '#7b1fa2'];
+
+    const section = document.createElement('div');
+    section.className = 'results-section';
+    section.innerHTML = `
+      <h3>
+        <span class="badge badge-${type}">情况${type}</span>
+        ${typeNames[type]}
+        <span style="font-size:13px; color:#999; font-weight:400;">（${typeResults.length} 条）</span>
+      </h3>`;
+
+    for (const r of typeResults) {
+      const item = document.createElement('div');
+      item.className = `result-item type${type}`;
+
+      let detailHtml = '';
+      if (r.type === 1 && r.classes) {
+        detailHtml = '<div class="result-detail">课程列表：' +
+          r.classes.map(c =>
+            `<span class="class-item ${c.online ? 'online' : c.offline ? 'offline' : ''}">${c.time} ${c.name}</span>`
+          ).join('') + '</div>';
+      } else if (r.type === 2) {
+        detailHtml = `<div class="result-detail">
+          <span class="class-item online">🌐 ${r.online8am.time} ${r.online8am.name}（8点线上课）</span>
+          <span class="class-item">⏱ 上节课：${r.prevClass.time} ${r.prevClass.name}</span>
+          <span class="class-item offline">📍 ${r.offlineClass.time} ${r.offlineClass.name}（线下课）</span>
+          <span style="color:#f57c00; font-weight:600;">课间 ${r.gapMin} 分钟</span>
+        </div>`;
+      } else if (r.type === 3 && r.class) {
+        detailHtml = `<div class="result-detail">
+          <span class="class-item">${r.class.time} ${r.class.name}</span>
+        </div>`;
+      }
+
+      item.innerHTML = `
+        <div class="result-date">
+          ${formatDate(r.date)}
+          <div class="weekday">${getWeekday(r.date)}</div>
+        </div>
+        <div class="result-content">
+          <div class="result-desc">${r.desc}</div>
+          ${detailHtml}
+        </div>`;
+      section.appendChild(item);
+    }
+
+    area.appendChild(section);
+  }
+}
+
+// ============================================================
+// 工具
+// ============================================================
+function setProgress(label, pct) {
+  document.getElementById('progressLabel').textContent = label;
+  document.getElementById('progressFill').style.width = pct + '%';
+}
+
+function showError(msg) {
+  const el = document.getElementById('errorMsg');
+  el.textContent = msg;
+  el.style.display = msg ? 'block' : 'none';
+}
+
+function logout() {
+  document.getElementById('loginCard').classList.remove('hidden');
+  document.getElementById('controlCard').classList.add('hidden');
+  document.getElementById('summaryCards').classList.add('hidden');
+  document.getElementById('legend').classList.add('hidden');
+  document.getElementById('resultsArea').innerHTML = '';
+}
+
+// 页面加载时自动检测登录状态
+window.addEventListener('load', () => {
+  fetch(`${API_BASE}/admin/teacher/list?date=${getTodayStr()}`, { credentials: 'include' })
+    .then(r => {
+      if (r.ok) return r.json();
+      throw new Error('not logged in');
+    })
+    .then(data => {
+      if (data && data.rows) {
+        document.getElementById('loginCard').classList.add('hidden');
+        document.getElementById('controlCard').classList.remove('hidden');
+        startScan();
+      }
+    })
+    .catch(() => {
+      // 未登录，显示登录提示
+    });
+});
+</script>
+</body>
+</html>
